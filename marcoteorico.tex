@@ -1,0 +1,540 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Plantilla TFG/TFM
+% Escuela Politécnica Superior de la Universidad de Alicante
+% Realizado por: Jose Manuel Requena Plens
+% Contacto: info@jmrplens.com / Telegram:@jmrplens
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Estado del arte}
+\section{Introducción}
+En este segundo capítulo se explicará la evolución a lo largo de los últimos años sobre el problema de la estimación de la profundidad monocular usando una única cámara (\gls{mde}).
+
+Desde un punto de vista matemático y óptico, este es un problema que se suele clasificar como ``mal formulado'' (\textit{ill-posed}). Esto es así debido a que durante el proceso en el que se genera una imagen 2D, la proyección del mundo tridimensional sobre un plano bidimensional, como el del sensor de la cámara, conlleva una pérdida de información fundamental, como el valor de la dimensión del eje Z. Por consecuencia, existe una infinidad de configuraciones de los objetos presentes en la escena 3D que pueden generar la misma imagen 2D \cite{zeng2024rsa}. Por ejemplo, un objeto de menor tamaño situado cerca de la cámara puede proyectarse sobre el sensor ocupando el mismo número de píxeles y mostrando un aspecto idéntico de otro objeto más grande colocado a mayor distancia, este fenómeno ilustra la llamada ambigüedad escala‑distancia.
+
+De manera histórica, para conseguir determinar la distancia de profundidad existente entre los objetos de la escena y el observador, se ha hecho uso de los siguientes sistemas:
+
+\begin{itemize}
+    \item Sistemas activos, como el \gls{lidar} o el \gls{tof}, los cuales emiten señales físicas y miden su retorno respecto al aparato emisor. Son bastante precisos, pero tienen la contrapartida de que son costosos, voluminosos y que tienen un mayor consumo energético en comparación con una cámara RGB.
+    \item Sistemas pasivos, como el uso de dos cámaras en estéreo para poder triangular los puntos, tienen un funcionamiento similar al de la visión binocular humana. A pesar de que es una técnica bastante efectiva, se necesita una calibración precisa de las cámaras y una línea base adecuada, lo cual puede llegar a dificultar su integración en dispositivos compactos.
+\end{itemize}
+
+Las limitaciones de los sistemas anteriores se pretenden superar mediante el uso de la \gls{mde} utilizando una única cámara y aprovechando pistas visuales monoculares como perspectiva lineal, tamaño relativo, la textura, la oclusión y el sombreado. \cite{wikipediaDepthPerception}.
+
+A lo largo de los años, el problema de la estimación de profundidad monocular ha evolucionado desde un enfoque en el que se trataba principalmente con métodos de fotometría y geometría clásica hasta abordarse, en los últimos años, con técnicas fundamentadas en aprendizaje automático. Esas primeras aproximaciones se centraban en emplear principios físicos de la imagen, como el desenfoque (Depth from Defocus), el movimiento de la cámara entre diferentes tomas (Structure from Motion) o el sombreado (Shape from Shading). Si bien estos métodos más clásicos podían proporcionar resultados aceptables en condiciones controladas, su eficacia era restringida por la variación de la iluminación, el ruido en las imágenes y las simplificaciones realizadas sobre la textura o reflectancia de los objetos presentes en la escena. \cite{rajapakshaDeepLearningbasedDepth2024}. %Por esta razón, este Trabajo de Fin de Grado se centrará exclusivamente en el análisis y evaluación de técnicas de estimación de profundidad monocular basadas en aprendizaje profundo, que es el enfoque más habitual en las implementaciones actuales.%
+
+
+Posteriormente, la irrupción del aprendizaje profundo ha representado un punto de inflexión en la estimación de profundidad monocular. Se han logrado grandes progresos en la obtención de mapas de profundidad precisos producidos a partir de una sola imagen RGB, gracias a la capacidad de las redes neuronales convolucionales \gls{cnn} y, más recientemente, de las arquitecturas que se basan en transformadores. No solo estos métodos modernos han mostrado un desempeño más alto en un extenso rango de contextos, sino que además se están optimizando para poder ser utilizados en vehículos autónomos y plataformas embebidas como los \gls{uavs}. \cite{yaoImprovingDepthGradient2024}
+
+\section{Métodos y algoritmos actuales de estimación monocular de la profundidad}
+
+Casi la totalidad de los métodos actuales que se usan para estimar la profundidad a partir de una imagen capturada por una única imagen se basan en redes neuronales profundas que han sido entrenadas con una gran cantidad de datos (dataset). A continuación, se exponen los enfoques más relevantes que han sido desarrollados en los últimos años, organizados de acuerdo con su paradigma de aprendizaje y arquitectura. \cite{rajapakshaDeepLearningbasedDepth2024}
+
+\subsection{Clasificación de los enfoques según el paradigma de aprendizaje: supervisado o autosupervisado}
+
+Dentro de los métodos basados en aprendizaje profundo, resulta esencial realizar una distinción en función del tipo de supervisión empleada durante el proceso de entrenamiento del modelo. 
+
+\subsubsection{Método supervisado}
+De manera tradicional, los métodos supervisados requieren la disponibilidad de conjuntos formados por imágenes RGB y sus respectivos mapas de profundidad. Estos mapas de profundidad pueden ser métricos, cuando proporcionan una distancia física aproximada entre la cámara y cada uno de los puntos de la escena para cada píxel de la imagen; o relativos. Se considera que son relativos cuando únicamente indican qué regiones u objetos de la escena se encuentran más cerca o más lejos de la cámara, sin ofrecer una distancia absoluta. Los mapas se suelen generar mediante el uso de sensores activos, tales como cámaras RGB-D o sistemas \gls{lidar}. \cite{zhaoMonocularDepthEstimation2020}
+
+
+La principal ventaja de esta técnica supervisada radica en que el modelo consigue aprender a aproximar de manera explícita la distribución de profundidades presente en el conjunto de datos usados en el entrenamiento. Esta característica permite la obtención de niveles de precisión muy altos en el campo específico para el cual ha sido entrenado. Sin embargo, la obtención de grandes volúmenes de imágenes con su mapa de profundidad resulta costoso y, en numerosas ocasiones, el éxito del modelo se encuentra limitado a ámbitos específicos, tales como la conducción autónoma en exteriores o entornos de interior. La intrínseca dependencia de esta técnica supervisada a los datos etiquetados restringe la capacidad de generalización de los modelos cuando se pretende desplegarlos en entornos dinámicos como los aéreos. \cite{khanDeepLearningBasedMonocular2020}\cite{rajapakshaDeepLearningbasedDepth2024}
+
+\subsubsection{Método autosupervisado}
+Con el propósito de abordar esta limitación, en los últimos años han adquirido una especial relevancia los métodos autosupervisados o \textit{self-supervised}. En lugar de emplear mapas de profundidad reales como referencia, estos enfoques aprovechan la información geométrica y fotométrica entre diferentes vistas de una misma escena, que pueden ser de un vídeo o cámaras en estéreo. En la práctica, la red procesa una o varias imágenes fuente, genera una predicción de un mapa de profundidad y, en conjunto con la pose de la cámara, usa dicha profundidad como representación interna de la configuración tridimensional de la escena. De esta manera, este enfoque permite la reproyección de las imágenes fuente y la reconstrucción de la imagen objetivo. En este contexto, la profundidad no se emplea como una etiqueta convencional, sino como una variable interna que el modelo trata de optimizar con el objetivo de reducir el error fotométrico entre la imagen reconstruida y la imagen real. \cite{ieeeDong2025SelfSupervised}
+
+De manera general, este tipo de métodos se organizan en dos familias principales según el tipo de datos disponible durante el entrenamiento:
+
+\begin{itemize}
+    \item \textbf{Autosupervisión con secuencias monoculares}. Se emplean fotogramas consecutivos de un vídeo monocular. Normalmente, se entrena una red de profundidad \textit{(DephNet)} y una red de pose o \textit{ego-motion} \textit{(PoseNet)}, de forma que la profundidad predicha para el fotograma objetivo y la transformación relativa entre dicho fotograma y los fotogramas vecinos permitan proyectar los píxeles de los fotogramas vecinos sobre la vista objetivo para sintetizar una versión reconstruida de la imagen. 
+    \item \textbf{Autosupervisión con cámaras estéreo.} En este caso, el entrenamiento se lleva a cabo mediante el uso de pares de imágenes rectificadas izquierda-derecha capturadas con una cámara estéreo. El modelo se ajusta imponiendo la consistencia en la disparidad y profundidad entre las diferentes vistas, así como a través de la reconstrucción de una imagen a partir de otra. A diferencia la clase anterior, esta variante presenta una mayor estabilidad al no necesitar una red de pose durante el entrenamiento. Sin embargo, su eficacia depende directamente de una calibración precisa de la cámara. Además, se ve afectada por las oclusiones estereoscópicas, que generan píxeles sin correspondencia válida entre vistas, y por las regiones que no son comunes entre las dos cámaras. \cite{ieeeDong2025SelfSupervised}
+
+\end{itemize}
+
+\subsection{Clasificación de los enfoques según su arquitectura}
+Además de la forma en la que se entrena la red profunda (supervisado o autosupervisado), otra clasificación de mucha utilidad a la hora de comprender los modelos \gls{mde} es la arquitectura en si del modelo. En este ámbito, la arquitectura no solo influye en qué tan preciso es el mapa de profundidad, sino que también afecta al costo computacional, la latencia y la viabilidad de implementación en plataformas embebidas. En términos generales, las arquitecturas contemporáneas se dividen en varias familias fundamentales: modelos tipo encoder-decoder que tienen como base las redes neuronales convolucionales (CNN's), arquitecturas multiescala que incorporan conexiones de salto, modelos que emplean mecanismos de atención, arquitecturas basadas en transformadores y, por último, variantes híbridas optimizadas para ejecución en tiempo real \textit{real time}, lo cual resulta relevante en aplicaciones en \gls{uavs}, donde la cámara debe procesar varios frames en un segundo para permitir las maniobras de detección y evitación durante el vuelo. \cite{khanDeepLearningBasedMonocular2020} \cite{eigenDepthMapPrediction2014}
+
+\subsubsection{Arquitecturas encoder-decoder basadas en CNN}
+
+A lo largo de los años, la arquitectura encoder-decoder ha prevalecido como el diseño predominante en la \gls{mde}. El encoder (codificador) se encarga de convertir la imagen RGB de entrada en un conjunto de representaciones o características de alto nivel mediante capas convolucionales profundas, combinadas con operaciones de downsampling (como pooling o convoluciones con stride mayor que uno) que reducen progresivamente las resolución espacial y amplían el campo receptivo. A continuación, el decoder (decodificador) reconstruye un mapa denso de profundidad a partir de las características extraídas mediante etapas consecutivas de upsampling, que pueden incluir interpolación o convoluciones transpuestas. En la mayoría de los casos, el encoder, se basa en backbones ampliamente conocidos como ResNet, DenseNet o MobileNet, lo cual facilita el proceso de entrenamiento y la reutilización de pesos preentrenados. 
+
+Este enfoque presenta dos ventajas fundamentales. En primer lugar, el encoder se encarga de extraer patrones visuales generales relevantes, tales como bordes, texturas y geometría local, con una buena invariancia a cambios moderados de iluminación o presencia de ruido, aprovechando la jerarquía de características aprendida por el backbone. En segundo lugar, el decodificador permite producir una predicción densa por píxel, la cual constituye el formato más adecuado en el contexto de la estimación de la profundidad. Las etapas de upsampling en combinación con las conexiones de salto, contribuyen a la restauración de las estructura detallada de la escena\cite{wofkFastDepthFastMonocular2019}.
+
+\subsubsection{Arquitecturas tipo U-Net y conexiones de salto}
+El problema fundamental de las redes convolucionales profundas en trabajos de regresión densa a nivel de píxel es la disminución de la resolución espacial a medida que la imagen atraviesa el encoder. Durante este proceso, el striding y las operaciones de pooling disminuyen la resolución espacial para mejorar la capacidad de abstracción semántica, lo que dificulta que el decodificador recupere detalles de alta frecuencia como bordes muy delgados o estructuras finas. 
+
+Para compensar esta pérdida de información, se recurre habitualmente a arquitecturas de tipo U-Net \cite{ronnebergerUNetConvolutionalNetworks2015}, que incorporan conexiones de salto (\textit{skip connections}) entre las capas del codificador y del decodificador, que poseen la misma resolución espacial ($H \times W$), para reinyectar características de alta resolución y facilitar una reconstrucción más precisa del mapa de salidas. 
+
+La fusión de estas características se realiza habitualmente mediante operaciones de concatenación alo largo del eje de canales, seguidas de una convolución $1\times1$ para mezclar la información \cite{agarwal2022attention}. En el contexto de los UAVs, estas conexiones son críticas para evitar el efecto de "bordes sangrantes" (\textit{bleeding edges}), donde la profundidad del fondo se mezcla con la del objeto, lo que podría causar colisiones con obstáculos delgados. 
+
+\subsubsection{Diseños multiescala y refinamiento coarse-to-fine}
+Esta familia de arquitecturas aborda la ambigüedad de escala procesando la información a múltiples resoluciones, a menudo empleando una Pirámide de Características (Feature Pyramid Network - FPN) \cite{lai2021dcpnet, zhao2024pfanet}. El principio subyacente es la estrategia coarse-to-fine (de lo grueso a lo fino).
+
+El modelo genera primero una predicción de profundidad a baja resolución (ej. $1/32$ de la entrada), capturando la estructura global de la escena (suelo, paredes, horizonte). Posteriormente, esta predicción se utiliza como prior o guía para refinar las predicciones en escalas superiores ($1/16$, $1/8$, $1/1$). Matemáticamente, la función de pérdida total se calcula como la suma ponderada de los errores en cada escala:
+
+$$L_{\text{total}} = \sum_{s=1}^{S} \lambda_s L_{\text{scale\_s}}$$
+
+donde $\lambda_s$ controla la importancia relativa de cada escala. Este enfoque permite que el modelo aprenda primero la geometría global y luego refine progresivamente los detalles locales, evitando inconsistencias espaciales que podrían resultar críticas en aplicaciones de navegación autónoma.
+
+Arquitecturas como MiDaS \cite{ranftl2020midas} aprovechan este principio implícitamente al utilizar backbones que integran características de múltiples niveles mediante bloques de fusión, asegurando que la estimación sea coherente globalmente (el cielo siempre está lejos) y precisa localmente (bordes de obstáculos bien definidos). Trabajos recientes como DCPNet \cite{lai2021dcpnet} y PFANet \cite{zhao2024pfanet} han profundizado en esta estrategia mediante conexiones piramidales densas y mecanismos de atención específicos para cada nivel de escala.
+
+
+\subsubsection{Arquitecturas basadas en bins y regresión ordinal}
+
+Tradicionalmente, la MDE se trata como un problema de regresión continua directa del valor de profundidad. Sin embargo, la convergencia de estos modelos es lenta y propensa a mínimos locales, especialmente en escenas con distribuciones de profundidad multimodales. Una alternativa robusta es reformular el problema como una \textit{clasificación ordinal}, propuesta inicialmente por DORN \cite{fu2018dorn} y refinada posteriormente en trabajos como AdaBins \cite{bhat2021adabins}.
+
+En este enfoque, el rango de profundidad continua (ej. 0\,m a 80\,m) se discretiza en $K$ intervalos o bins que mantienen un orden natural ($\text{bin}_1 < \text{bin}_2 < \ldots < \text{bin}_K$). La red predice la probabilidad de que un píxel pertenezca a cada bin mediante una función Softmax, y el valor final de profundidad se calcula como una combinación lineal ponderada de los centros de los bins:
+
+$$D = \sum_{k=1}^{K} c_k \cdot P(k)$$
+
+donde $c_k$ es el centro del bin $k$ y $P(k)$ la probabilidad predicha para ese bin.
+
+Este paradigma presenta varias ventajas, en primer lugar, una mejor convergencia al transformar un problema de regresión ilimitado en uno acotado. En segunda instancia, mejor capacidad natural para representar incertidumbre multimodal, y mayor robustez ante valores atípicos en el ground truth. Mientras que DORN \cite{fu2018dorn} emplea bins con espaciado fijo logarítmico (Spacing Increasing Discretization, SID), AdaBins \cite{bhat2021adabins} introduce una estrategia de binning adaptativo donde los centros $c_k$ se ajustan dinámicamente según las características de la escena mediante un módulo adicional denominado \textit{bin centers estimator}.
+
+Para aplicaciones de navegación autónoma en UAVs, esta discretización facilita la interpretación de la incertidumbre asociada a cada predicción de profundidad, permitiendo al sistema ajustar dinámicamente su comportamiento (reducir velocidad, evitar maniobras agresivas) en regiones donde la estimación presenta mayor ambigüedad.
+
+\subsubsection{Modelos con atención en CNN}
+Durante los últimos años, diversos trabajos han intentado mejorar el rendimiento de las CNN introduciendo mecanismos de atención \cite{hu2018squeeze, woo2018cbam}. El objetivo es compensar una limitación característica de las convoluciones: a pesar de que una convolución trabaja a nivel local (por ejemplo, con un núcleo $3\times3$) y solo combina datos de una pequeña vecindad, la estimación de profundidad necesita muchas veces información global para solucionar ambigüedades. 
+
+En términos prácticos, la atención en CNN actúa como un mecanismo de reponderación de las características, o sea, el modelo aprende a asignar más importancia a ciertas regiones o a ciertos tipos de patrones, y a reducir el peso de aquellos que son menos útiles para la tarea. Esto normalmente se hace con pequeños módulos que se inserta dentro del encoder (y a veces también en el decoder). Dos ejemplos muy utilizados son los siguientes:
+
+\begin{itemize}
+    \item \textbf{Squeeze-and-Excitation (SE)}: introduce atención a nivel de canal. La idea es que cada canal del mapa de características suele codificar un tipo de información (bordes, texturas, orientación, etc.). El módulo SE ``resume'' globalmente el mapa (por ejemplo, con global average pooling) y aprende un conjunto de coeficientes que amplifican o atenúan cada canal. Así, la red puede reforzar canales que contienen información útil para profundidad, como por ejemplo, bordes de objetos o estructuras rígidas, y suprimir canales que capturan ruido o patrones que aportan poca información de utilidad para generar el mapa de profundidad\cite{hu2018squeeze}. 
+    \item \textbf{Convolutional Block Attention Module (CBAM)}: combina atención por canal y atención espacial. En lugar de ponderar canales, aprende una máscara que señale en qué partes del mapa de características hay que fijarse. Esto es relevante para profundidad, porque no todas las regiones de una imagen contribuyen igual, por ejemplo, zonas de la imagen contienen geometría útil y clara como contornos, esquinas e intersecciones de planos; pero hay otras, que aportan información más ambigua, como superficies uniformes o texturas repetitivas \cite{woo2018cbam}.
+\end{itemize}
+
+
+Su beneficio en MDE se ilustra en un ejemplo de UAV en exteriores. En entornos con vegetación o patrones repetitivos (césped, hojas, grava), las CNN's pueden sobreajustarse a texturas que no ayudan a estimar distancias de forma estable, porque son visualmente ricas pero geométricamente ambiguas. En cambio, un mecanismo de atención puede aprender a atenuar las regiones o canales activados por texturas repetitivas y reforzar las características asociadas a estructuras más definitivas para la geometría (bordes de troncos, postes, edificios u otros obstáculos). Como consecuencia, el decodificador recibe una representación más ``limpia'' y centrada en lo realmente relevante, lo que generalmente resulta en mapas de profundidad más coherentes y, en algunos casos, con mejor definición en los contornos \citealp{bhat2021adabins}.
+
+\subsubsection{Arquitecturas basadas en Transformadores}
+Los transformadores de visión (\gls{vit}) han establecido un nuevo estándar en la estimación monocular en los últimos años, convirtiéndose así en una de las opciones más utilizadas para trabajos de predicción densa y reemplazando a las \gls{cnn} tradicionales. \cite{ranftlVisionTransformers2021}
+
+La mayor diferencia entre \gls{cnn} y los tranformadores es que el paradigma de integración de la información. Las redes convolucionales combinan evidencia a nivel local y progresivo, ya que su campo receptivo efectivo es limitado; en cambio, los transformadores permiten que una región de la imagen se comunique directamente con otra por medio de mecanismos de auto-atención (\textit{self-attention}). Esto permite capturar relaciones espaciales de largo alcance de forma explícita desde las capas iniciales de la red \cite{dosovitskiyImageWorth2021}. En \gls{mde}, esta habilidad para razonar de manera global es crucial, ya que numerosas incertidumbres geométricas solamente se solucionan si el modelo comprende la escena como como un todo semánticamente coherente \cite{bhatZoeDepth2023}.
+
+En un ViT típico, la imagen de entrada se divide en parches de tamaño fijo (por ejemplo, $16\times16$ píxeles) que se proyectan linealmente a un espacio latente y se tratan como tokens de entrada a una pila de capas de atención \cite{dosovitskiyImageWorth2021}. Cada token puede ponderar dinámicamente la importancia de la información procedente del resto de tokens, en contraste con la agregación estática y jerárquica por vecindades que caracteriza a las CNN.
+
+
+En arquitecturas innovadoras como los Dense Prediction Transformers (DPT), estas representaciones globales se convierten en mapas multiescala que un decodificador denso transforma en predicciones por píxel. Esto genera mapas de profundidad con una mayor coherencia a nivel global y una alineación estructural más adecuada que los producidos por arquitecturas solamente convolucionales.
+
+Esta habilidad de atención global, en términos intuitivos, parece brindar beneficios en contextos visualmente homogéneos, como áreas amplias sin textura (cielos o paredes lisas) o espacios con patrones que se repiten. En estas circunstancias, en las que la literatura ha registrado que las CNN pueden tener problemas debido a la ausencia de pistas locales distintivas, los modelos fundamentados en ViT parecen exhibir una mayor solidez. En esta línea, estudios recientes con modelos como Depth Anything \cite{yangDepthAnything2024} demuestran de manera empírica que la combinación de grandes volúmenes de datos y el empleo de backbones fundamentados en transformadores se relaciona con una disminución del error en dominios no vistos antes (\textit{Zero-Shot}), lo cual reduce las inconsistencias detectadas en generaciones pasadas.
+
+
+Desde la perspectiva de la implementación, el estado del arte actual tiende a emplear el transformer como encoder(que extrae características globales) en una estructura encoder-decoder, mientras que la decodificación espacial queda delegada a decodificadores densos. Además, se puede lograr la recuperación de detalles de alta frecuencia mediante la combinación de esta comprensión global con módulos específicos de agudeza visual, lo que permite abordar el balance entre nitidez en los bordes y coherencia métrica, como sugirió recientemente Apple Depth Pro \cite{bochkovskiiDepthPro2024}.
+
+\subsubsection{Arquitecturas híbridas y Estrategias Multiescala}
+Con el objetivo de lograr un equilibrio entre la precisión semántica y la eficiencia computacional, la literatura más actual ha avanzado hacia diseños híbridos que buscan maximizar el complemento entre las \gls{cnn} y los \gls{vit}. Esta aproximación se fundamenta en la complementariedad de sus sesgos inductivo, es decir, mientas que las \gls{cnn} son muy eficientes en la captura de características locales y bordes, los transformadores destacan en la representación de dependencias globales y contextos de largo alcance \cite{daiCoAtNet2021}.
+
+Hay predominantemente dos arquitecturas principales en este campo: 
+
+\begin{itemize}
+    \item \textbf{Esquema Secuencial (Encoder Híbrido)}: en este esquema, las fases iniciales de la red, denominadas etapas de soporte, utilizan bloques convolucionales para disminuir la resolución espacial de la imagen y así obtener mapas de características locales. Su resultado, luego, alimenta a los bloques de atención. Esto permite que el transformador no se aplique a la imagen completa donde hay una complejidad inherente en el proceso de auto-atención $O(N^2)$, sino que se emplea una CNN para 'resumir' la imagen en un mapa más pequeño (N más bajo) y luego aplicar el transformador, donde los cálculos son mas asumibles \cite{mehtaMobileViT2022}. Un caso representativo es la variante  DPT-Hybrid, en la que \citeauthor{ranftlVisionTransformers2021} evidenciaron que el hecho de incorporar un un extractor ResNet-50 previo (CNN) al transformer incrementaba la estabilidad del entrenamiento en comparación con la versión exclusivamente fundamentada en parches.
+
+    \item \textbf{Inferencia Multi-escala y Recuperación de Detalles}: además de la hibridación secuencial, la reciente evolución en el estado del arte se enfoca en abordar la pérdida de detalles de alta frecuencia propio del \textit{downsampling}.  Para mitigar este fenómeno, varias  arquitecturas de las más modernas han evolucionado hacia estrategias de inferencia multi-escala directa. 
+
+    Aunque modelos como DPT-Hybrid integran características a través de conexiones de salto en el decodificador, propuestas actuales como Apple Depth Pro \cite{bochkovskiiDepthPro2024} llevan este proceso al límite mediante una inferencia multi-escala explícita. Este modelo se vale de codificadores basados en \gls{vit} para procesar parches de alta resolución autonomamente, siendo capaz de capturar texturas finas, y combinarlos con una estimación global de la imagen completa. Este procedimiento facilita la generación de mapas de profundidad densos con una gran nitidez en los bordes de los objetos y una coherencia métrica incluso superior que la de los enfoques híbridos tradicionales.
+\end{itemize}
+
+
+\subsection{Modelos Representativos en \gls{mde}}
+Tras revisar los paradigmas de aprendizaje (supervisado/autosupervisado) y las familias de arquitecturas (encoder–decoder CNN, multiescala, bins/ordinal, transformers e híbridos), la presente sección avanza desde lo ``conceptual'' hacia lo ``concreto''. Se examinan modelos representativos del campo, seleccionados por su relevancia histórica, su uso extendido como baseline o su condición de estado del arte. Para cada uno de los modelos que se expondrán a continuación, se resume qué problema resuelve exactamente, qué decisiones de diseño lo caracterizan y qué implicaciones prácticas tiene su implementación.
+
+\subsubsection{FastDepth}
+\paragraph{Qué es y por qué importa \newline\newline}
+
+FastDepth es un modelo de estimación de profundidad monocular concebido de manera explícita para plataformas empotradas (por ejemplo, a bordo de \gls{uavs}), en los cuales, la capacidad de cómputo y energía es restringido. Su contribución principal no recae en la idea central de representar con absoluta precisión a cualquier costo, sino en optimizar el \textit{throughput} (número de imágenes capaz de procesar por segundo) y minimizar la latencia, a la vez que preserva una precisión competitiva \cite{wofkFastDepthFastMonocular2019}. 
+
+\paragraph{Diseño del modelo: qué componentes emplea y cómo se integran \newline}
+\textbf{Arquitectura encoder–decoder ligera (CNN) con encoder MobileNet.}
+
+FastDepth implementa una arquitectura decodificador-encodificador basada en \gls{cnn}. La implementación del encoder se realiza a través de un backbone de la serie MobileNet, el cual, fue concebido para escenarios móviles o embebidos. Por consiguiente, el proceso de extracción de características se lleva a cabo con un coste reducido, destinando gran parte de la potencia computacional para una reconstrucción detallada de la profundidad en el decodificador sin incrementar de manera significativa la latencia.
+
+\textbf{Decodificador de baja latencia: \textit{upsampling} por interpolación y convoluciones separables.}
+
+El distintivo del método radica en el diseño del decodificador que se orienta hacia la eficiencia. En vez de recurrir a bloques de reconstrucción de alta densidad, FastDepth emplea la interpolación por vecino más cercano (\textit{nearest-neighbor)} para incrementar la resolución espacial, y combina esta técnica con convoluciones separables en profundidad (\textit{depthwise separable convolutions}). Esta técnica posibilita la disminución  en el costo computacional en comparación las convoluciones estándar, preservando la capacidad de generar un mapa de profundidad denso.
+
+\textbf{Conexiones de salto (skip connections) aditivas encoder $\rightarrow$ decoder.}
+
+Con el objetivo de atenuar la pérdida de detalle espacial inducida por el downsampling del encoder, el modelo integra conexiones de salto entre los niveles homólogos del encoder y del decoder. Contrariamente a las arquitecturas tradicionales que concatenan los mapas de característica, que incrementan la profundidad del tensor y, por ende, la carga computacional, FastDepth adopta una estrategia de fusión aditiva donde se realiza una suma tensorial elemento a elemento entre los mapas de características de "bajo nivel" del encoder (ricos en bordes y texturas) y los mapas reescalados del decoder (ricos en información semántica) \cite{wofkFastDepthFastMonocular2019}. 
+
+Mediante la incorporación directa de la información de alta resolución en el flujo de reconstrucción sin incrementar el número de canales de salida, el diseño minimiza de manera significativa el ancho de banda de memoria y las operaciones de la multiplicación-acumulación (MAC), optimizando la red para una inferencia eficaz en hardware embebido.
+
+\textbf{Poda Guiada mediante NetAdapt.}
+
+Contrariamente a las técnicas convencionales de compresión que reducen métricas teóricas tales como las operaciones de coma flotante, FastDepth utiliza el algoritmo NetAdapt. Este método iterativo lleva a cabo una poda de filtros (\textit{filter pruning}) basada en mediciones empíricas de latencia ejecutadas en el hardware real. De esta manera, el modelo resultante no solo se caracteriza por ser matemáticamente menos exigente, sino que está adaptado a las prestaciones particulares del dispositivo, reduciendo cuellos de botella que las métricas teóricas no consiguen abordar completamente \cite{yangNetAdapt2018}.
+
+\textbf{Compilación de Alto Rendimiento (TVM).}
+
+Durante la fase de implementación, se emplea el \textit{stack} de compilación Apache TVM. Esta herramienta funciona como un optimizador entre el modelo implementado en \textit{Pytorch} y el código máquina del procesador.  Su principal aportación es la fusión de operadores (\textit{operator fusion}), que combina múltiples capas adyacentes (como convolución y activación) en una única llamada al \textit{kernel} del dispositivo. Esto permite reducir de manera clara las operaciones de  lectura/escritura en la memoria intermedia, reduciendo la latencia total de inferencia y optimizando el \textit{throughput} del sistema \cite{wofkFastDepthFastMonocular2019}. 
+
+\textbf{Datos y evaluación (alcance y limitaciones).}
+
+El entrenamiento y validación experimental de FastDepth se realizan sobre el dataset NYU Depth v2 un estándar de referencia que comprende escenas de interiores capturadas mediante sensores RGB-D. El paradigma de aprendizaje es estrictamente supervisado, empleando pares de imágenes RGB junto con su mapa de profundidad denso. 
+
+Es fundamental señalar que, aunque esta estrategia asegura una precisión elevada en entornos normales de interiores, la dependencia de un \textit{dataset} de dominio específico limita la capacidad de generalización del modelo. Por lo tanto, la implementación directa de los pesos previamente entrenados en contextos fuera del entorno original (\textit{out-of-domain}), tales como exteriores, puede implicar un reentrenamiento o \textit{fine-tuning} con datos que reflejen el nuevo entorno \cite{silbermanIndoorSegmentation2012}.
+
+
+\subsubsection{Monodepth2}
+\paragraph{Qué es y por qué importa \newline\newline}
+
+Monodepth2 se identifica como uno de los métodos de referencia para \gls{mde} autosupervisada. Su contribución principal consiste en demostrar la posibilidad de entrenar un modelo de profundidad sin la necesidad de mapas de profundidad etiquetados utilizando únicamente la consistencia geométrica y fotométrica entre diversas vistas de una misma escena (secuencias monoculares de video y/o pares estéreo) \cite{godardDiggingIntoSelfSupervised2019}. 
+
+\paragraph{Enfoque general: arquitectura y pipeline\newline\newline}
+
+El sistema se basa en la arquitectura \textit{Structure-from-Motion} (SfM) aprendida, compuesta por dos redes neuronales convolucionales (CNNs) que se entrenan conjuntamente:
+
+\begin{enumerate}
+    \item \textbf{DepthNet (Red de Profundidad)}: generalmente es implementada con una arquitectura U-Net y un encoder ResNet. Recibe un único fotograma objetivo $I_t$ y estima un mapa de profundidad inverso (disparidad) $D_t$, es decir, para cada píxel no estima directamente cuántos metros hay hasta la cámara, sino un valor proporcional a $1/z$, de modo que los puntos cercanos toman valores más próximos a $1$ y los más lejanos, más cerca del $0$; esta representación solo codifica la geometría relativa de la escena y no garantiza un escala absoluta en metros.
+
+    \item \textbf{PoseNet (Red de Pose)}; recibe el fotograma objetivo $I_t$ y los fotogramas fuente temporales adyacentes como el $I_{t-1}$, $I_{t+1}$ y predice la transformación de cuerpo rígido $T_{t\rightarrow s}$ (6 grados de libertad: traslación y rotación) que representa el movimiento de la cámara entre las capturas \cite{godardDiggingIntoSelfSupervised2019}. 
+\end{enumerate}
+
+\paragraph{Reproyección geométrica y modelo de cámara \newline \newline}
+
+Para vincular las predicciones de ambas redes y calcular el error, es necesario modelar geométricamente la cámara. Monodepth2 asume un modelo \textit{pinhole} definido por una matriz de intrínsecas $K$, conocida a priori mediante calibración \cite{Hartley2003MVG}:
+
+\begin{equation}
+    K = \begin{bmatrix}
+    f_x & 0 & c_x \\
+    0 & f_y & c_y \\
+    0 & 0 & 1
+    \end{bmatrix}
+\end{equation}
+
+Donde $(f_x, f_y)$ representan la distancia focal y $(c_x, c_y)$ el punto principal. El núcleo del aprendizaje autosupervisado reside en la \textbf{reproyección}: si la profundidad y la pose son correctas, podemos calcular dónde se proyectaría un píxel $p_t$ (del fotograma actual) en el fotograma fuente $p_s$. Esta relación geométrica se formula como:
+
+\begin{equation}
+    p_s \sim K \, T_{t\rightarrow s} \, D_t(p_t) \, K^{-1} \, p_t
+\end{equation}
+
+Esta operación realiza tres pasos diferenciables:
+\begin{enumerate}
+    \item \textit{Back-projection}: convierte el píxel 2D en un punto 3D usando la inversa de las intrínsecas ($K^{-1}$) y la profundidad predicha.
+    \item \textit{Transformación}: rota y traslada el punto 3D según la pose estimada ($T_{t\rightarrow s}$).
+    \item \textit{Proyección}: devuelve el punto 3D al plano de imagen 2D de la vista fuente usando $K$.
+\end{enumerate}
+
+Finalmente, mediante un muestreo diferenciable en las coordenadas $p_s$, se obtiene la imagen reconstruida sintéticamente $\hat{I}_t$. El entrenamiento se guía minimizando el error fotométrico entre esta reconstrucción y la imagen real $I_t$.
+
+\paragraph{Función de Coste y Robustez \newline \newline}
+
+La señal de supervisión se genera minimizando una función de pérdida total $L$ que combina un término fotométrico y un regularizador de suavidad:
+
+\begin{equation}
+    L = \mu L_p + \lambda L_s
+\end{equation}
+
+Monodepth2 introduce mejoras críticas en la formulación de estos términos respecto a trabajos previos, resolviendo problemas de oclusiones y objetos dinámicos \cite{godardDiggingIntoSelfSupervised2019}: 
+
+\begin{enumerate}
+    \item \textbf{Pérdida de Reproyección Mínima ($L_p$)}: en lugar de promediar el error fotométrico de todas las imágenes fuente disponibles, se selecciona pixel a pixel aquella que produce el menor error. Esto gestiona eficazmente las oclusiones (zonas visibles en $t$ pero tapadas en $t-1$).
+
+    \begin{equation}
+        L_p = \min_{s} pe(I_t, \hat{I}_{t\rightarrow s})
+    \end{equation}
+
+    Donde la función de error fotométrico $pe$ combina la norma $L1$ y el Índice de Similitud Estructural (SSIM) \cite{Wang2004SSIM} para tolerar cambios de iluminación global:
+
+    \begin{equation}
+        pe(I_a, I_b) = \frac{\alpha}{2} (1 - \text{SSIM}(I_a, I_b)) + (1 - \alpha) \| I_a - I_b \|_1
+    \end{equation}
+
+    \item \textbf{\textit{Auto-Masking}}: filtra automáticamente píxeles que no aportan señal geométrica fiable para el entrenamiento, mitigando fallos debidos a supuestos incumplidos (por ejemplo, escenas con objetos en movimiento o situaciones con movimiento de cámara insuficiente). Monodepth2 calcula una máscara binaria $\mu$ que ignora los píxeles donde el error fotométrico de la imagen \textit{sin transformar} es menor que el de la imagen reproyectada.
+
+    \begin{equation}
+        \mu = \left[ \min_{s} pe(I_t, \hat{I}_{t\rightarrow s}) < \min_{s} pe(I_t, I_s) \right]
+    \end{equation}
+    
+    Esto filtra eficazmente objetos que se mueven solidarios a la cámara y regiones sin textura donde el movimiento no es perceptible.
+
+    \item \textbf{Suavidad \textit{Edge-Aware} ($L_s$)}: para regularizar la predicción en zonas (paredes, cielo) sin difuminar los bordes de los objetos, se aplica una pérdida de suavidad ponderada por los gradientes de la imagen original:
+
+    \begin{equation}
+        L_s = | \partial_x d^*_t | e^{-| \partial_x I_t |} + | \partial_y d^*_t | e^{-| \partial_y I_t |}
+    \end{equation}
+
+    Donde $d^*_t$ es la disparidad media normalizada. Este término fuerza que los cambios bruscos de profundidad solo ocurran donde existen bordes visibles en la imagen RGB.
+
+\end{enumerate}
+
+\paragraph{Datos de Entrenamiento y Validación \newline \newline}
+
+La eficacia de Monodepth2 ha sido principalmente verificada a través del dataset \textbf{KITTI} \cite{Geiger2013IJRR}, que representa el estándar para la evaluación de algoritmos de conducción autónoma. Específicamente, el método utiliza el \textit{Eigen split}, una partición establecida por \citeauthor{Eigen2014DepthMP} en el que se opta por dividir las secuencias  RAW de KITTI en conjuntos de entrenamiento (aproximadamente 40.000 fotogramas) y test (697 imágenes con ground truth LiDAR proyectado).
+
+Es interesante mencionar que, para demostrar la capacidad de generalización del modelo, los autores también evalúan el rendimiento en el dataset \textbf{Make3D} \cite{Saxena2008Make3D} utilizando modelos entrenados exclusivamente en KITTI, sin realizar \textit{fine-tuning}. Esta transferencia de dominio (\textit{zero shot}) constata que la red aprende características geométricas estructurales y no simplemente memoriza la apariencia visual específica de las calles de Karlsruhe (donde se grabó KITTI).
+
+\subsubsection{Adabins}
+\paragraph{Qué es y por qué es importante \newline \newline}
+
+Tras los enfoques de regresión directa, AdaBins (Adaptive Bins) \cite{bhat2021adabins} plantea un cambio de paradigma, puesto que establece que la estimación de la profundidad no debe tratarse simplemente comom un regresión píxel a píxel, ni como una clasificación en intervalos fijos como en el algoritmo DORN \cite{fu2018dorn} en el apartado 2.2.2.4. En su lugar, propone una estrategia de discretización adaptativa, donde los intervalos de profundidad (\textit{bins}) se calculan dinámicamente en función del contenido semántico y estructural de cada imagen.
+
+\paragraph{Arquitectura Híbrida (CNN + Transformer)\newline \newline}
+
+El modelo propone una arquitectura que se distingue del diseño convencional de \textit{encoder-decoder} puro, incorporando un módulo basado en \textit{transformers} (Mini-ViT) al final del proceso con el fin de capturar el contexto global y las relaciones de larga duración presentes en la escena. El flujo de información se divide en dos etapas principales:
+
+\begin{enumerate}
+    \item \textbf{\textit{Backbone encoder-decoder} (extracción de características)}
+    \begin{itemize}
+        \item \textbf{Encoder}: se hace uso de una versión preentrenada de EfficientNet-B5 \cite{Tan2019EfficientNet_arXiv} en ImageNet. Su papel consiste en comprimir la información visual que proviene de las imagen RGB de entrada y generar mapas de características densos.
+        \item \textbf{Decoder}: contrariamente a enfoques previos, este decodificador no colapsa la información en un solo canal de profundidad. En cambio, restaura la resolución espacial y produce un tensor de características que alimenta al módulo híbrido siguiente.
+    \end{itemize}
+
+    \item \textbf{Módulo AdaBins (Estimación de Bins y Atención)}. Este es el núcleo diferenciador del algoritmo. Recibe las características del decodificador y bifurca el procesamiento en dos tareas simultáneas:
+    \begin{enumerate}
+        \item \textbf{Estimación de anchos de Bins (Vía Mini-ViT)}: se emplear una versión simplificada de un  Vision Transformer (Mini-ViT) que segmenta el mapa de características en parches y aplica capas de \textit{Multi-Head Self-Attention (MHSA)} \cite{dosovitskiyImageWorth2021}. Este mecanismo permite que cada región de la imagen atienda globalmente a cualquier otra región, capturando las relaciones de dependencias de largo alcance (contexto de la escena) para predecir un vector de anchos de bin $b$. Utilizando estos datos, se determinan los centros de los bins $c(b_k)$  adaptando de manera dinámica la discretización al rango de profundidad específico de la imagen (por ejemplo, concentrando los bins en rangos lejanos para escenas en exteriores).
+        \item \textbf{Estimación de la probabilidad por píxel (Vía CNN)}: paralelamente,  una rama convolucional genera un volumen de probabilidad de tamaño $H \times W \times N$, donde se aplica un Softmax para obtener la probabilidad $P_k$ de que cada píxel pertenezca al bin $k$.
+    \end{enumerate}
+\end{enumerate}
+
+\paragraph{Cálculo de la Profundidad \newline \newline}
+
+La novedosa herramienta matemática que se usa en AdaBins radica en cómo obtiene el valor final. En lugar de seleccionar simplemente el bin con mayor probabilidad (lo que generaría saltos discretos o "efecto escalera" en el mapa de profundidad), calcula el valor como una esperanza matemática ponderada:
+
+\begin{equation}
+    \hat{d} = \sum_{k=1}^{N} c(b_k) \cdot P_k
+\end{equation}
+
+Donde:
+\begin{itemize}
+    \item $c(b_k)$ es el centro del bin $k$ (adaptado a la escena por el \textit{Transformer}).
+    \item $P_k$ es la probabilidad predicha para ese bin en ese píxel.
+\end{itemize}
+
+Esta operación se caracteriza por ser totalmente diferenciable, facilitando el entrenamiento de la red de extremo a extremo (\textit{end-to-end}) y asegurando que el mapa de profundidad resultante sea suave y continuo, preservando una precisión métrica superior.
+
+\paragraph{Función de Pérdida  \newline \newline}
+
+Para el entrenamiento de esta arquitectura, los autores implementaron una función de pérdida compuesta que garantiza tanto la precisión por píxel como la consistencia de la distribución global, en concreto \cite{bhat2021adabins}:
+
+\begin{equation}
+    L = L_{pixel} + \alpha L_{bins}
+\end{equation}
+
+Donde: 
+
+\begin{itemize}
+    \item \textbf{$L_{pixel}$ (\textit{Pixel-wise Loss})}: es una versión de la Scale-Invariant Logarithmic Loss (pérdida logarítmica invariante a la escala) \cite{Eigen2014DepthMP}. Mide el error directo entre la predicción y el ground truth.
+    \item \textbf{$L_{bins}$ (\textit{Bin-Center Loss})}: se hace uso de una métrica bidireccional denominada \textit{Chamfer Loss} (Pérdida de Chamfer) \cite{Fan2017PointSet}.  Esta pérdida reduce la distancia entre el conjunto predicho de centros de bins y los valores reales de profundidad presentes en la imagen. Consecuentemente, obliga al Mini-ViT a focalizar los bins en las áreas con mayor presencia de objetos en la escena. Por ejemplo, si la escena contiene un alto número de objetos a 2 metros, el modelo adquiere la habilidad de generar bins más precisos alrededor de dichos 2 metros.
+\end{itemize}
+
+\paragraph{Detalles de Implementación y Rendimiento \newline  \newline}
+
+\begin{itemize}
+    \item \textbf{Eficiencia del Mini-ViT}: a diferencia de los transformadores puros, el Mini-ViT de AdaBins presenta una menor cantidad de capas y cabezas de atención, lo que añade un coste computacional marginal en comparación con el backbone CNN, lo que posibilita una inferencia razonablemente veloz.
+    \item Generalización: al no depender de bins fijos, el modelo demostró una superior capacidad de generalización \textit{zero-shot} entre conjuntos de datos de interiores (NYU Depth v2)\cite{silbermanIndoorSegmentation2012} y exteriores (KITTI) \cite{Geiger2013IJRR}, sobrepasando los métodos de regresión puros de los apartados anteriores.
+\end{itemize}
+
+
+\subsubsection{MiDaS v3.1}
+
+Siguiendo la evolución del estado del arte, MiDaS, y en particular su versión 3.1 \cite{Birkl2023MiDaS}, simboliza la transición de paradigma hacia los llamados \textit{Foundation Models} para estimación de profundidad de manera monocular. A diferencia de modelos previos como AdaBins, que se enfocaban en la precisión métrica a través de la discretización en un dominio cerrado, el propósito de MiDaS es la robustez y la generalización. Su tesis sostiene que un modelo entrenado en una amplia gama de datos distintos de diferentes situaciones desempeñará un rendimiento superior en contextos nunca vistos durante el entrenamiento (\textit{zero-shot}) en comparación con modelos cuyos datasets son muy específicos.
+
+\paragraph{Cambio de Arquitectura: Dense Prediction Transformer (DPT) \newline \newline}
+
+Aunque las iteraciones iniciales de MiDaS se basaban en redes convolucionales (CNNs), la versión v3.1 consolida la transición hacia una arquitectura basada en la atención mediante el diseño DPT \textit{Dense Prediction Transformer} \cite{ranftlVisionTransformers2021}. Esta configuración aborda la limitación siempre inherente de las CNNs: la reducción progresiva de la resolución espacial (\textit{downsampling}) que diluye los detalles finos.
+
+\begin{enumerate}
+    \item \textbf{Encoders}
+    Una de las gran aportaciones de la versión 3.1 de MiDaS es la validación de una familia de codificadores modernos basados en Transformers \cite{Birkl2023MiDaS} que permiten balancear precisión y latencia según la aplicación.
+    \begin{itemize}
+        \item \textbf{BEiT (BERT Pre-Training of Image Transformers)}: es el \textit{encoder} implementado en los modelos de mayor tamaño (Large/Huge). A diferencia del entrenamiento supervisado tradicional, BEiT emplea un objetivo de modelado de imágenes enmascaradas (\textit{Masked Image Modeling}), Esto fuerza a la red a aprender relaciones estructurales y semánticas profundas antes de ver cualquier mapa de profundidad, resultando en bordes muy nítidos y detallados \cite{Bao2022BEiT}. De forma análoga a BERT en NLP, el modelo se preentrena enmascarando parches de imagen y aprendiendo a recuperarlos, obteniendo así un \textit{encoder} visual genérico que MiDaS reutiliza para la estimación de profundidad.
+        \item \textbf{Swin Transformer}: es capaz de mitigar el coste computacional cuadrático de la atención global mediante el uso de ventanas desplazadas (\textit{shifted windows}). Esto instaura una jerarquía análoga a las CNNs, procesando detalles locales en capas inferiores y estructuras más globales o generales en capas más altas, lo que resulta beneficioso para una inferencia eficiente \cite{Liu2021Swin}.
+        \item \textbf{Next-ViT}: se trata de una arquitectura híbrida concebida específicamente para la reducción de latencia en hardware limitado, como en UAVs, integrando bloques convolucionales para propiedades locales y bloques de atención para un contexto global \cite{Li2022NextViT}.
+    \end{itemize}
+
+    \item \textbf{Mecanismo de Procesamiento Global}
+    En una CNN estándar, el campo receptivo crece gradualmente capa a capa. En contraste, DPT posee un \textit{campo receptivo global} desde la primera etapa. La imagen se tokeniza en parches (por ejemplo, $16 \times 16$ píxeles), y gracias al mecanismo de auto-atención, cada parche puede "consultar" información de cualquier otra parte de la imagen. De esta manera, se consiguen reducir las ambigüedades existentes en la imagen.
+
+    \item \textbf{Decoder y Módulo Reassemble}
+     Los Vision Transformers (ViT) procesan los datos como una secuencia lineal de \textit{tokens} 1D, sin la estructura tensorial espacial ($H \times W$) necesaria para la generación de una imagen de alta densidad. Para resolver esta discrepancia, DPT implementa el módulo \textbf{Reassemble}, el cual convierte los  \textit{tokens} de salida del \textit{encoder} en mapas de características de tipo CNN a través de tres etapas:
+
+     \begin{enumerate}
+         \item \textit{Read}: recupera los tokens de las capas profundas del transformer y concatena el token de clasificación (\textit{cls\_token}) a cada uno para inyectar información global.
+         \item \textit{Project}: proyecta los \textit{embeddings} a una dimensión de canal adecuada mediante convoluciones $1\times1$.
+          \item \textit{Resample}: tiene que restaurar la topología espacial 2D mediante operaciones de \textit{reshape} y convoluciones con \textit{stride}, generando mapas de características a distintas escalas (1/4, 1/8, 1/16, 1/32 de la resolución original) \cite{ranftlVisionTransformers2021}.
+     \end{enumerate}
+     Finalmente, un módulo de fusión basado en bloques \textit{RefineNet} \cite{Lin2017RefineNet} combina estas escalas multirresolución, restaurando progresivamente el detalle hasta obtener la predicción densa final.     
+\end{enumerate}
+
+\paragraph{Estrategia de Entrenamiento: Invarianza en Datasets Mixtos \newline \newline}
+
+El éxito de MiDaS no radica enteramente en su estructura, sino también en los datos de entrenamiento. MiDaS emplea un conjunto de datos \cite{ranftl2020midas} de gran dimensión y heterogeneidad, alrededor de 12 \textit{datasets}  que incluyen KITTI, NYUv2, MegaDepth, WebStereo, películas 3D, entre otros. El reto es que estos conjuntos de datos son incompatibles entre sí, ya que algunos cuantifican la profundidad absoluta en metros, otros la disparidad relativa, y otros incorporan escalas arbitrarias desconocidas. 
+
+Con el objetivo de unificar el proceso de aprendizaje sin conflictos, MiDaS implementa una función de pérdida robusta diseñada para ser invariante a las discrepancias de dominio:
+
+\begin{equation}
+    L = L_{ssi} + \lambda L_{reg}
+\end{equation}
+
+El componente principal es la \textbf{Pérdida Invariante a Escala y Desplazamiento} (\textit{Scale-and-Shift Invariant Loss} \cite{ranftl2020midas}, $L_{ssi}$). Para cada imagen, el modelo alinea dinámicamente su predicción $d$ con el \textit{ground truth} $d^*$ resolviendo un problema de mínimos cuadrados para encontrar una escala $s$ y un desplazamiento $t$ óptimos:
+
+\begin{equation}
+    \hat{d} = s \cdot d + t \quad \text{tal que} \quad (s, t) = \arg\min_{s,t} \sum (s \cdot d + t - d^*)^2
+\end{equation}
+
+Mediante la minimización del error en la predicción alineada $\hat{d}$, la red adquiere únicamente la \textbf{estructura geométrica relativa}, es decir, qué objetos se encuentran delante, detás, y sus proporciones, ignorando los valores métricos absolutos que fluctúan entre \textit{datasets}. Además, se incorpora un término de regularización basado en gradientes ($L_{reg}$) que penaliza los errores en los bordes, forzando discontinuidades de profundidad nítidas donde existen cambios bruscos en la imagen.
+
+\paragraph{Profundidad Relativa \newline \newline}
+
+Resulta fundamental subrayar que la salida de MiDaS v3.1 no es métrica, sino una predicción proporcional a la disparidad, es decir, profundidad inversa  $\propto 1/z$, en un espacio de escala arbitraria \cite{Birkl2023MiDaS}. Valores altos denotan proximidad y bajos lejanía, pero carecen de una correspondencia física fija en metros entre diferentes inferencias. Esta invarianza a la escala es la base de su robustez \textit{zero-shot}, sin embargo, para la navegación en UAV's puede ser problemática, ya que impide razonar directamente sobre distancias absolutas o márgenes de seguridad sin aplicar un proceso adicional de calibración o escalado consistente entre escenas.
+
+\subsubsection{ZoeDepth}
+
+ZoeDepth (\textit{Zero-shot Transfer by Combining Relative and Metric Depth}) contituye un progreso crucial en el estado del arte al resolver el dilema clásico entre una buena generalización y la precisión métrica. Hasta su aparición, cabe recordar que existían dos tipos de modelos principalmente:
+
+\begin{itemize}
+    \item \textbf{Modelos relativos}: como el propio Midas del apartado anterior, son por lo general bastante robustos en sus comprensión de la escena, pero limados a a predecir disparidad inversa adimensional, inservible para navegación métrica directa.
+    \item \textbf{Modelo métricos}: como AdaBins, son altamente precisos para predecir en unidades métricas, pero frágiles ante cambios de dominio.
+\end{itemize}
+
+ZoeDepth consolida ambos paradigmas a través de una estructura modular que utiliza la capacidad de abstracción de MiDaS y la calibra métricamente mediante cabezales adaptativos, permitiendo por primera vez una estimación métrica \textit{zero-shot}, efectiva sin el reentrenamiento en el dominio objetivo \cite{bhatZoeDepth2023}.
+
+\paragraph{Arquitectura Modular: Backbone y Cabezales \newline \newline}
+
+El diseño de ZoeDepth es modular y se fundamenta en la premisa de "ajuste fino" (\textit{fine-tuning}) de un modelo fundacional. El flujo de información se estructura en dos etapas:
+
+\begin{enumerate}
+    \item \textbf{\textit{Backbone} de Profundidad Relativa ($M_{rel}$)}: usa como columna vertebral un modelo MiDaS v3.0 \cite{Birkl2023MiDaS}, normalmente basado en DPT-BEiT preentrenado. Su objetivo no radica en aprender desde cero, sino en la generación de un mapa de profundidad relativa latente $d_{rel}$ y características visuales profundas. Esto asegura que el sistema transmita la comprensión semántica integral de la escena (bordes, oclusiones, estructura) sin importar la iluminación.
+    \item \textbf{Cabezal de Estimación Métrica (\textit{Metric Bins Module})}: la innovación de ZoeDepth radica en este módulo, es una evolución del concepto propuesto por AdaBins\cite{bhatAdaBinsDepthEstimation2020}. Contrariamente a su predecesor que se basaba en características RGB puras, este módulo incorpora las características "conscientes de la profundidad" del \textit{backbone} DPT para convertir los valores adimensionales en metros reales. El cabezal, se encargar de discretizar dinámicamente el rango de profundidad que sea de interés, por ejemplo, normalmente 0-10 metros para escenas interiores y 0-80 metros para situaciones en el exterior, ajustando así la  distribución de los intervalos a la geometría específica de cada imagen.
+\end{enumerate}
+
+\paragraph{Formulación Matemática: Discretización Adaptativa \newline \newline}
+
+ZoeDepth no tiene como \textit{output} un valor escalar métrico por píxel, sino que modela la profundidad como una combinación probabilística de intervalos métricos. Su funcionamiento es el siguiente: 
+
+\begin{enumerate}
+    \item \textbf{Predicción de Bins}: una red interna estima $N$ centros de bins ($c_k$), ajustados dinámicamente para concentrar la resolución en los rangos de profundidad predominantes en la escena.
+    \item \textbf{Probabilidad Log-Binomial}: a diferencia de AdaBins que usa un Softmax estándar, ZoeDepth modela la probabilidad de profundidad como una distribución binomial parametrizada. Para asegurar la estabilidad numérica y mantener el orden secuencial de la profundidad, inicialmente se calculan unos \textit{logits} en el dominio logarítmico, o sea, unos valores reales antes de su normalización probabilística: 
+    \begin{equation}
+        P(k; N, q) \propto \exp\left( \frac{\log \binom{N}{k} + k \log q + (N-k) \log(1-q)}{t} \right)
+    \end{equation}
+    donde $q$ es el centro de masas y $t$ la temperatura, que son estimados por la red para uno de los píxeles. Esto fuerza a que la probabilidad se distribuya suavemente alrededor del valor estimado, evitando así picos \cite{bhatZoeDepth2023}.
+    \item \textbf{Combinación lineal}: la profundidad métrica final $\hat{d}$ se reconstruye mediante la esperanza ponderada sobre los centros de bin:
+    \begin{equation}
+        \hat{d} = \sum_{k=1}^{N} c_k \cdot p_k
+    \end{equation}
+
+    Este módulo actúa como una función de calibración neuronal no lineal, aprendiendo a mapear la disparidad inversa que devuelve MiDaS a valores métricos.
+\end{enumerate}
+
+\paragraph{Entrenamiento Multi-Dominio (ZoeD-NK) \newline \newline}
+
+Con el objetivo de superar la incompatibilidad entre los \textit{datasets} NYUv2 (para interiores) \cite{silbermanIndoorSegmentation2012} y KITTI (exteriores) \cite{Geiger2013IJRR}, los autores sugieren una táctica de entrenamiento conjunta. El modelo final, llamado \textbf{ZoeD-NK}, se entrena al mismo tiempo en ambos dominios usando cabezales específicos, pero con el mismo \textit{backbone} latente. Esta configuración posibilita que el modelo adquiera una representación métrica universal, que tiene la habilidad de deducir automáticamente la escala apropiada tanto en espacios cerrados como en zonas abiertas, superando incluso a los modelos específicos para cada domino, interios o exterior \cite{bhatZoeDepth2023}.
+
+\paragraph{Variantes del Modelo \newline \newline}
+
+Dependiendo de los datos usados durante la fase de \textit{fine-tuning}, se generan distintas variantes con compromisos específicos entre precisión local y robustez global:
+
+\begin{itemize}
+    \item \textbf{ZoeD-N y ZoeD-K (Especialistas)}: se trata de modelos entrenados exclusivamente con NYU Depth v2 (primero) o KITTI (segundo). Son muy robusto para cada dominio, pero muy limitado en el contario \cite{bhatZoeDepth2023}.
+    \item \textbf{ZoeD-NK (Generalista)}: el del apartado anterior, es el más interesante de los 3 para situaciones de operación de dispositivos autónomos en entornos desconocidos, obteniendo medidas absolutas con error acotado, eliminando la necesidad de reentrenar el modelo para cada nuevo escenario \cite{bhatZoeDepth2023}.
+\end{itemize}
+
+Si bien ZoeDepth resolvió el problema de la escala métrica, la investigación reciente (2024-2026) ha vuelto a poner el foco en mejorar la calidad fundamental de la representación visual. Modelos como Depth Anything V2 y AnyDepth surgen no para reemplazar la idea métrica, sino para crear extractores de características (\textit{backbones}) mucho más potentes y eficientes, que en el futuro servirán de base para modelos métricos aún mejores.
+
+
+\subsubsection{Depth Anything V2}
+
+Este modelo, gracias a fusionar una estructura fundacional con un proceso de entrenamiento enfocado en datos sintéticos de gran calidad, se ha convertido en uno de los modelos más influyentes para estimar la profundidad de manera monocular de propósito general.
+
+Depth Anything V2 se centra en depurar las etiquetas de entrenamiento y en aumentar el volumen de datos, demostrando así que los datos con los que se entrena el modelo puede llegar a ser más determinante que un arquitectura de red compleja \cite{yangDepthAnything2024}. Esto contrasta con trabajos anteriores que tienen como objetivo optimizar el rendimiento a través de arquitecturas cada vez más elaboradas.
+
+\paragraph{El Paradigma Maestro-Estudiante \newline \newline}
+
+Para poder entender adecuadamente la innovación de este modelo, es necesario en primer lugar definir la metodología de aprendizaje empleada: la \textbf{Destilación de Conocimiento} \textit{Knowledge Distillation} \cite{Hinton2015Distilling}. Este enfoque se basa en dos roles:
+
+\begin{itemize}
+    \item \textbf{El maestro (\textit{teacher})}: se trata de un modelo grande, pesado y computacionalmente muy costoso, diseñado con el objetivo de obtener la máxima precisión posible sin tener presente en absoluto la velocidad de inferencia. Se entrena con los mejores datos disponibles para ser el ``experto''.
+    \item \textbf{El estudiante (\textit{student})}: es un modelo más ligero y rápido, es el que finalmente usa la aplicación, en nuestro caso un UAV por ejemplo. Su intención no es aprender directamente de los datos crudos como el \textit{teacher}, sino imitar las predicciones ``limpias'' de éste.
+\end{itemize}
+
+Depth Anything V2 \cite{yangDepthAnything2024} utiliza este esquema con el fin de transmitir el conocimiento desde dominios con geometría (simulación) a imágenes del mundo real, donde las etiquetas de profundidad presentan ruido y están incompletas. Así, el modelo usa la exactitud de los datos sintéticos para optimizar la calidad de las predicciones en situaciones reales, sin requerir ground truth denso.
+
+\paragraph{De los Datos Reales a Sintéticos \newline \newline}
+
+La mejora fundamental de la V2 respecto a su predecesora (V1) radica en cómo se entrena al maestro: 
+
+\begin{itemize}
+    \item \textbf{Limitación de V1}: la primera versión usaba un modelo maestro entrenado con una mezcla de datos reales (tipo MiDaS). Dado que los \textit{datasets} reales tienen etiquetas imperfectas (bordes borrosos del LiDAR, ruido de sensores), el maestro aprendía estos errores y se los acababa transmitiendo al estudiante.
+    \item \textbf{La solución de V2}: esta segunda versión entrena al maestro exclusivamente con datos sintéticos de alta fidelidad \cite{yangDepthAnything2024}, provenientes de \textbf{Hypersim} \cite{Roberts2021Hypersim} y \textbf{Virtual KITTI} \cite{Cabon2020VirtualKITTI2}. En entornos artificiales, la profundidad es extremadamente precisa para cada píxel. Esto permite que el maestro pueda aprender conceptos físicos complejos como la transparencia o rejillas finas, por ejemplo, con una gran precisión, la cual transmitirá al estudiante.
+\end{itemize}
+
+\paragraph{Arquitectura Autosupervisada \newline \newline}
+
+El modelo mantiene una estructura \textit{encoder-decoder}:
+
+\begin{enumerate}
+    \item \textbf{Encoder (DINOv2)}: utiliza un ViT preentrenado de manera autosupervisada. Se trata del DINOv2 \cite{Oquab2023DINOv2}, el cual, es esencial por su \textbf{invarianza de dominio}, es decir, estrae propiedades semánticas robustas tanto de imágenes sintéticas como reales, facilitando que el estudiante comprenda las imágenes reales de la misma manera que el maestro entiende las sintéticas.
+    \item \textbf{Decoder (DPT)}: usa el  \textit{Dense Prediction Transformer} para recuperar la resolución espacial y generar mapas densos.
+\end{enumerate}
+
+\paragraph{Pipeline de Entrenamiento \newline \newline}
+
+El proceso completo para obtener el modelo final puede resumirse en tres etapas:
+
+\begin{enumerate}
+    \item \textbf{Entrenamiento del Maestro Sintético (\textit{train a reliable teacher model on synthetic images})}: se entrena un modelo gigante solo con datos sintéticos perfectos. Este modelo se convierte en un experto en bordes finos y estructuras complejas.
+    \item \textbf{Pseudo-Etiquetado Masivo (\textit{produce precise pseudo depth on large-scale unlabeled real images})}: se tomman millones de  imágenes reales sin etiquetar de \textit{datasets} como SA-1B \cite{Kirillov2023SAM}. Se pasan por el maestro, quien debe generar etiquetas de profundidad ``pseudo-etiquetas'' precisas para estas imágenes de situaciones reales.
+    \item \textbf{Entrenamiento del Estudiante Robusto (\textit{train student models on pseudo-labeled real images for robust generalization})}: finalmente, el modelo estudiante es entrenado con las imágenes reales y las etiquetas limpias del maestro. A las imágenes que se le pasa al estudiante, se le aplican perturbaciones como ruido o desenfoque \textit{Strong Data Augmentation}, para forzar que el modelo sea robusto y aprenda la estructura subyacente ya conocida por el maestro \cite{yangDepthAnything2024}.
+\end{enumerate}
+
+\paragraph{Capacidades Críticas \newline \newline}
+
+Este modelo proporciona ventajas tangibles claras:
+
+\begin{itemize}
+    \item \textbf{Gestión de reflejos y transparencias}: superar una limitación clásica de sensores activos, estimando la profundidad en ventanas y superficies reflectantes.
+    \item \textbf{Detalles de alta frecuencia}: identifica obstáculos finos con mayor claridad que MiDaS como cables o ramas.
+    \item \textbf{Escalabilidad}: ofrece versiones reducidas con ViT más ligeros que pueden realizar inferencias en tiempo real en hardware limitado.
+\end{itemize}
+
+
+\subsubsection{AnyDepth}
+
+Recientemente, \citeauthor{Ren2026AnyDepth} presentaron \textit{AnyDepth} \cite{Ren2026AnyDepth}. Se trata de un marco de trabajo (\textit{framework}) destinado a la estimación monocular \textit{zero-shot}, que da prioridad a la eficiencia sin llegar a comprometer la precisión. A diferencia de enfoques anteriores como Depth Anything o MiDaS, que dependen de decodificadores complejos como el DPT, AnyDepth plantea una arquitectura asimétrica, que consiste en un codificador masivo y robusto junto con un decodificador muy ligero.
+
+La meta fundamental es reducir la elevada latencia computacional de los métodos convencionales a través de dos fundamentos: un un diseño arquitectónico optimizado (\textit{Simple Depth Transformer}) y una una estrategia de datos centrada en la calidad (\textit{Data-Centric AI}.
+
+\paragraph{Arquitectura del Modelo \newline \newline}
+
+AnyDepth mantiene un estructura clásica del tipo \textit{encoder-decoder}, pero con añadidos relevantes en la parte del \textit{decoder}.
+
+\begin{enumerate}
+    \item \textbf{Encoder DINOv3}: hace uso \textbf{DINOv3} \cite{Simeoni2025DINOv3}, el modelo fundacional de visión que Meta AI liberó en agosto de 2025, como su \textit{backbone}.
+    \begin{itemize}
+        \item \textbf{Función}: se encarga de obtener de la imagen de entrada $I \in \mathbb{R}^{H \times W \times 3}$ representaciones densas y ricas semánticamente.
+        \item \textbf{Capacidad de \textit{zero-shot}}: debido a su entrenamiento auto-supervisado a gran escala, el encoder ofrece características que pueden generalizarse y disminuyen la necesidad del decodificador para aprender geometría desde cero.
+        \item \textbf{Extracción Multi-escala}: se generan mapas de características a partir de cuatro capas intermedias del \textit{transformer}, que se denotan como $\{T_1, T_2, T_3, T_4\}$ y que permiten capturar tanto la semántica global como los detalles de bajo nivel.
+    \end{itemize}
+
+    \item \textbf{Decoder Simple Depth Transformet (SDT)}: el SDT \cite{Ren2026AnyDepth} es la aportación princiapal de AnyDepth, creada para sustituir al DPT, que era muy exigente computacionalmente. Mientras que el DPT utiliza un esquema complejo, el SDT adopta un método de \textbf{Fusión-Reensamblaje de ruta única} (\textit{single-path fusion-reassemble}). Esto permite disminuir la cantidad de parámetros del decodificador en un \textbf{85-90\%} con respecto a DPT \cite{Ren2026AnyDepth}.
+
+    El SDT se compone de tres módulos que funcionan de manera secuencial:
+    \begin{enumerate}
+        \item \textbf{Weighted Fusion (Fusión Ponderada)}: antes de recuperar la resolución espacial, alinea y combina los \textit{tokens} extraídos del codificador. Los pesos aprendibles se utilizan para combinar de manera adaptativa las salidas de las diferentes capas del \textit{transformer} con el \textit{token} de clase (\textit{cls token}), lo cual permite condensar la información local y global en un solo tensor compacto.
+        \item \textbf{Spatial Detail Enhancer (SDE)}: para contrarrestar la pérdida de información de alta frecuencia, se incorpora este módulo de SDE, que se encarga de usar convoluciones \textit{depthwise} ($3\times3$) seguidas de normalización y activación.
+    \begin{equation}
+        F_{SDE} = \text{ReLU}(\text{BN}(\text{Conv}_{dw}(F_{fused}))) + F_{fused}
+    \end{equation}
+    
+    Su tarea es restaurar la continuidad a nivel local y mejorar los bordes de los objetos, que es fundamental para una profundidad nítida.
+
+    \item \textbf{DySample (Upsampling Dinámico)}: en lugar de usar interpolación bilineal estándar o convoluciones transpuestas, que suelen tender a introducir artefactos, AnyDepth integra \textit{DySample} \cite{Liu2023DySample}. Se trata de un método de \textit{upsampling} aprendible que no utiliza \textit{kernel} fijos, sino que genera una malla de muestreo basada en el contenido, es decir, \textit{content-aware}. Para recuperar la resolución original con el mayor grado de fidelidad posible, se lleva a cabo el proceso en dos fases sucesivas ($H/16 \to H/4 \to H$), donde $H$ es la altura en píxeles de la imagen de entrada.
+    \end{enumerate}
+\end{enumerate}
+
+\paragraph{Estrategia de Entrenamiento Data-Centric \newline \newline}
+
+ AnyDepth cuestiona el principio de que ``más datos es mejor'' a través de un estricto filtrado de los datos a usar. 
+
+ \begin{itemize}
+     \item \textbf{Filtrado de Muestras Incompletas}: se eliminan las imágenes que tienen distribuciones de profundidad anormales o una falta de consistencia geométrica.
+     \item \textbf{Eficiencia}: los ensayos llevados acabo en el paper muestran que el entrenamiento con un subconjunto filtrado de alta calidad (alrededor de 369K imágenes) es más eficaz que el entrenamiento con el conjunto de datos completo y ruidoso (584K imágenes), dado que acelera la convergencia y optimiza la generalización en escenas externas e internas \cite{Ren2026AnyDepth}.
+ \end{itemize}
+
+ \paragraph{Comparativa de Rendimiento \newline \newline}
+
+ Frente a otros modelos como \textit{Depth Anything V2}\cite{yangDepthAnything2024}, AnyDepth parece que presenta un leve superioridad:
+
+ \begin{itemize}
+     \item \textbf{Mejora en precisión}: la mejora en métricas brutas es mínima, pero cualitativamente ofrece bordes más definidos gracias al uso de \textit{DySample}, mitigando al borrosidad de modelos precedentes.
+     \item \textbf{Mejora en eficiencia}: el verdadero avance es en este campo. Al sustituir el pesado decodificador DPT por el SDT simplificado, se reduce drásticamente la carga computacional de la etapa de reconstrucción (hasta un 37\% menos de FLOPs en el decodificador) y el consumo pico de memoria \cite{Ren2026AnyDepth}, facilitando su despliegue en sistemas con recursos limitados sin sacrificar la calidad final.
+ \end{itemize}
